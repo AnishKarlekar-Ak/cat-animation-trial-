@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Synchronized Cat Orbit</title>
+    <style>
+        body { margin: 0; background: #0a0a0a; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: 'Courier New', monospace; }
+        canvas { background: #000; border-radius: 50%; box-shadow: 0 0 50px #000; }
+        .controls { position: absolute; bottom: 40px; display: flex; gap: 20px; }
+        button { background: #fff; border: none; padding: 12px 24px; border-radius: 30px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button:hover { background: #00ffcc; }
+        #info { position: absolute; top: 30px; color: #00ffcc; font-size: 1.5rem; }
+    </style>
+</head>
+<body>
+
+    <div id="info">Lines Active: 1</div>
+    <canvas id="canvas"></canvas>
+
+    <div class="controls">
+        <button onclick="togglePlay()" id="playBtn">Pause</button>
+        <button onclick="restart()">Restart</button>
+    </div>
+
+    <audio id="meowSound" src="meow.mp3" preload="auto"></audio>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const meowAudio = document.getElementById('meowSound');
+        const info = document.getElementById('info');
+        
+        const size = Math.min(window.innerWidth, window.innerHeight) * 0.8;
+        canvas.width = size;
+        canvas.height = size;
+
+        const centerX = size / 2;
+        const centerY = size / 2;
+        const radius = size * 0.42;
+        
+        let activeLines = 1;
+        const maxLines = 12;
+        let cats = [];
+        let isRunning = true;
+        let globalRotation = 0;
+
+        const moveSpeed = 0.012;      // Slower, smoother movement
+        const rotationSpeed = 0.005;  // Slow rotation of the wheel
+
+        function playMeow() {
+            const sound = meowAudio.cloneNode();
+            sound.volume = 0.1;
+            sound.play().catch(() => {});
+        }
+
+        class CatLine {
+    constructor(index) {
+        this.index = index;
+        // Keep lines spaced evenly around the 180-degree fan
+        this.baseLineAngle = (index * Math.PI) / maxLines;
+        
+        this.timer = 0; 
+        
+        // --- THE PERFECT CIRCLE MATH ---
+        if (this.index === 0) {
+            // First cat starts at the far positive end
+            this.phaseOffset = Math.PI / 2; 
+        } else {
+            // Other cats are distributed to fill the opposite side perfectly
+            // This ensures they form a continuous arc rather than clumping
+            this.phaseOffset = (index * (Math.PI * 2) / maxLines) + Math.PI / 2;
+        }
+        
+        this.completedHalfCycles = 0;
+    }
+
+    update() {
+        if (!isRunning) return;
+
+        // Use the synchronized phaseOffset
+        const currentPosValue = Math.sin(this.timer + this.phaseOffset);
+        const prevPosValue = Math.sin((this.timer - moveSpeed) + this.phaseOffset);
+
+        this.timer += moveSpeed;
+
+        // Sound and Spawn Logic
+        if ((prevPosValue < 0 && currentPosValue >= 0) || (prevPosValue > 0 && currentPosValue <= 0)) {
+            playMeow();
+            if (this.index === 0) {
+                this.completedHalfCycles++;
+                if (this.completedHalfCycles % 2 === 0 && activeLines < maxLines) {
+                    activeLines++;
+                    info.innerText = `Lines Active: ${activeLines}`;
+                }
+            }
+        }
+    }
+
+    draw() {
+        // Line rotation sync
+        const currentAngle = this.baseLineAngle + globalRotation;
+        const xEnd = Math.cos(currentAngle) * radius;
+        const yEnd = Math.sin(currentAngle) * radius;
+
+        // Draw the rotating track
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+        ctx.moveTo(centerX - xEnd, centerY - yEnd);
+        ctx.lineTo(centerX + xEnd, centerY + yEnd);
+        ctx.stroke();
+
+        // Calculate cat position
+        const pos = Math.sin(this.timer + this.phaseOffset) * radius;
+        const catX = centerX + Math.cos(currentAngle) * pos;
+        const catY = centerY + Math.sin(currentAngle) * pos;
+
+        // Style and Glow
+        const hue = (this.index * 360) / maxLines;
+        ctx.fillStyle = `hsl(${hue}, 80%, 60%)`;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = `hsl(${hue}, 80%, 60%)`;
+
+        ctx.beginPath();
+        ctx.arc(catX, catY, 12, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Ears
+        ctx.beginPath();
+        ctx.moveTo(catX - 10, catY - 5); ctx.lineTo(catX - 15, catY - 20); ctx.lineTo(catX - 4, catY - 10);
+        ctx.moveTo(catX + 10, catY - 5); ctx.lineTo(catX + 15, catY - 20); ctx.lineTo(catX + 4, catY - 10);
+        ctx.fill();
+        
+        ctx.shadowBlur = 0;
+    }
+}
+        function init() {
+            cats = [];
+            activeLines = 1;
+            globalRotation = 0;
+            for (let i = 0; i < maxLines; i++) {
+                cats.push(new CatLine(i));
+            }
+            info.innerText = `Lines Active: 1`;
+        }
+
+        function togglePlay() {
+            isRunning = !isRunning;
+            document.getElementById('playBtn').innerText = isRunning ? "Pause" : "Start";
+        }
+
+        function restart() {
+            init();
+            if (!isRunning) togglePlay();
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)'; // Smooth trail
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (isRunning) {
+                globalRotation += rotationSpeed;
+            }
+
+            for (let i = 0; i < activeLines; i++) {
+                cats[i].update();
+                cats[i].draw();
+            }
+            requestAnimationFrame(animate);
+        }
+
+        init();
+        animate();
+    </script>
+</body>
+</html>
